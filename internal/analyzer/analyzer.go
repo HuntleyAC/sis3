@@ -2,6 +2,7 @@ package analyzer
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"math"
 	"slices"
@@ -69,23 +70,37 @@ func (a TextAnalyzer) Validate(input string) error {
 }
 
 func (a TextAnalyzer) Process(input string) (Result, error) {
+	return a.ProcessContext(context.Background(), input)
+}
+
+func (a TextAnalyzer) ProcessContext(ctx context.Context, input string) (Result, error) {
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
 	if err := a.Validate(input); err != nil {
 		return Result{}, err
 	}
 
 	words := tokenize(input)
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
 	freq := make(map[string]int, len(words))
 	totalLen := 0
 	for _, w := range words {
 		freq[w]++
 		totalLen += utf8.RuneCountInString(w)
 	}
+	sentences := countSentences(input)
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
 
 	return Result{
 		Characters:    utf8.RuneCountInString(input),
 		Words:         len(words),
 		UniqueWords:   len(freq),
-		Sentences:     countSentences(input),
+		Sentences:     sentences,
 		AvgWordLength: round2(float64(totalLen) / float64(len(words))),
 		TopWords:      topWords(freq, a.topN()),
 	}, nil

@@ -18,9 +18,12 @@ func TestNew_StartsPending(t *testing.T) {
 }
 
 func TestTransitionTo(t *testing.T) {
-	all := []State{StatePending, StateProcessing, StateCompleted, StateFailed}
+	all := []State{StatePending, StateQueued, StateProcessing, StateCompleted, StateFailed}
 	allowed := map[[2]State]bool{
+		{StatePending, StateQueued}:       true,
 		{StatePending, StateProcessing}:   true,
+		{StateQueued, StateProcessing}:    true,
+		{StateQueued, StatePending}:       true,
 		{StateProcessing, StateCompleted}: true,
 		{StateProcessing, StateFailed}:    true,
 	}
@@ -63,6 +66,7 @@ func TestIsTerminal(t *testing.T) {
 		want  bool
 	}{
 		{StatePending, false},
+		{StateQueued, false},
 		{StateProcessing, false},
 		{StateCompleted, true},
 		{StateFailed, true},
@@ -111,6 +115,9 @@ func TestClone_IsDeep(t *testing.T) {
 func TestStateString(t *testing.T) {
 	if got := StateCompleted.String(); got != "completed" {
 		t.Errorf("StateCompleted.String() = %q", got)
+	}
+	if got := StateQueued.String(); got != "queued" {
+		t.Errorf("StateQueued.String() = %q", got)
 	}
 	if got := State(42).String(); got != "State(42)" {
 		t.Errorf("State(42).String() = %q", got)

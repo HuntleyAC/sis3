@@ -1,6 +1,7 @@
 package analyzer
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -167,5 +168,29 @@ func TestResultClone_DoesNotShareTopWords(t *testing.T) {
 	c.TopWords[0].Word = "changed"
 	if orig.TopWords[0].Word != "a" {
 		t.Fatalf("modifying the clone changed the original: %+v", orig.TopWords)
+	}
+}
+
+func TestProcessContext_Canceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r, err := New().ProcessContext(ctx, "Hello world.")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want context.Canceled", err)
+	}
+	if !r.Equal(Result{}) {
+		t.Fatalf("result = %+v, want zero result for a canceled call", r)
+	}
+}
+
+func TestProcessContext_SameAsProcess(t *testing.T) {
+	const input = "Go is simple. Go is fast!"
+	want, err := New().Process(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := New().ProcessContext(context.Background(), input)
+	if err != nil || !got.Equal(want) {
+		t.Fatalf("ProcessContext = %+v, %v; want %+v, nil", got, err, want)
 	}
 }

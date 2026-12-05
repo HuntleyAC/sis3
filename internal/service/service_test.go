@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -23,7 +24,7 @@ type failingProcessor struct{ err error }
 
 func (p failingProcessor) Validate(string) error { return nil }
 
-func (p failingProcessor) Process(string) (analyzer.Result, error) {
+func (p failingProcessor) ProcessContext(context.Context, string) (analyzer.Result, error) {
 	return analyzer.Result{}, p.err
 }
 

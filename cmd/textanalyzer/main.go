@@ -21,14 +21,33 @@ var (
 func main() {
 	topN := flag.Int("top", analyzer.DefaultTopN, "number of most frequent words to show")
 	reprocess := flag.Bool("reprocess", false, "try to process each completed task again (shows that the lifecycle rejects it)")
+	workers := flag.Int("workers", defaultWorkers, "number of worker goroutines")
+	queue := flag.Int("queue", defaultQueue, "capacity of the task queue")
 	flag.Parse()
 
-	os.Exit(run(flag.Args(), *topN, *reprocess, os.Stdin, os.Stdout, os.Stderr))
+	cfg := config{topN: *topN, reprocess: *reprocess, workers: *workers, queue: *queue}
+	os.Exit(run(flag.Args(), cfg, os.Stdin, os.Stdout, os.Stderr))
 }
 
-func run(inputs []string, topN int, reprocess bool, stdin io.Reader, stdout, stderr io.Writer) int {
-	if topN < 1 {
+const (
+	defaultWorkers = 3
+	defaultQueue   = 16
+)
+
+type config struct {
+	topN      int
+	reprocess bool
+	workers   int
+	queue     int
+}
+
+func run(inputs []string, cfg config, stdin io.Reader, stdout, stderr io.Writer) int {
+	if cfg.topN < 1 {
 		fmt.Fprintln(stderr, "error: -top must be at least 1")
+		return 2
+	}
+	if cfg.workers < 1 || cfg.queue < 1 {
+		fmt.Fprintln(stderr, "error: -workers and -queue must be at least 1")
 		return 2
 	}
 
@@ -43,9 +62,13 @@ func run(inputs []string, topN int, reprocess bool, stdin io.Reader, stdout, std
 		inputs = []string{strings.TrimSpace(text)}
 	}
 
-	proc := analyzer.TextAnalyzer{TopN: topN, MaxLen: analyzer.DefaultMaxLen}
+	proc := analyzer.TextAnalyzer{TopN: cfg.topN, MaxLen: analyzer.DefaultMaxLen}
 	svc, err := service.New(store.NewMemoryStore(), proc)
 	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	if err := svc.StartWorkers(cfg.workers, cfg.queue); err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
@@ -58,15 +81,19 @@ func run(inputs []string, topN int, reprocess bool, stdin io.Reader, stdout, std
 			exitCode = 1
 			continue
 		}
-		if _, err := svc.Process(t.ID); err != nil {
-			fmt.Fprintf(stderr, "%s: %v\n", t.ID, err)
+		if err := svc.Submit(t.ID); err != nil {
+			fmt.Fprintf(stderr, "%v\n", err)
 			exitCode = 1
 		}
 	}
+	svc.StopWorkers()
 
 	for _, t := range svc.List() {
+		if t.State != task.StateCompleted {
+			exitCode = 1
+		}
 		printTask(stdout, t)
-		if reprocess && t.State == task.StateCompleted {
+		if cfg.reprocess && t.State == task.StateCompleted {
 			if _, err := svc.Process(t.ID); err != nil {
 				fmt.Fprintf(stdout, "  reprocess:    rejected (%v)\n", err)
 			}

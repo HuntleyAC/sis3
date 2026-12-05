@@ -16,6 +16,7 @@ const (
 	StateProcessing
 	StateCompleted
 	StateFailed
+	StateQueued
 )
 
 var stateNames = map[State]string{
@@ -23,10 +24,12 @@ var stateNames = map[State]string{
 	StateProcessing: "processing",
 	StateCompleted:  "completed",
 	StateFailed:     "failed",
+	StateQueued:     "queued",
 }
 
 var transitions = map[State][]State{
-	StatePending:    {StateProcessing},
+	StatePending:    {StateQueued, StateProcessing},
+	StateQueued:     {StateProcessing, StatePending},
 	StateProcessing: {StateCompleted, StateFailed},
 }
 
